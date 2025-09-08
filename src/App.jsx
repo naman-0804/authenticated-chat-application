@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import './app.css'
+import "./app.css";
 import 'stream-chat-react/dist/css/v2/index.css'; 
 
 import {
