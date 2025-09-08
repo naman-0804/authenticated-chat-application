@@ -1,13 +1,14 @@
-// App.jsx
 import React, { useEffect, useState } from "react";
+import './app.css'
+import 'stream-chat-react/dist/css/v2/index.css'; 
+
 import {
+  useUser,
   SignedIn,
   SignedOut,
   SignInButton,
-  SignUpButton,
   UserButton,
 } from "@clerk/clerk-react";
-
 import { StreamChat } from "stream-chat";
 import {
   Chat,
@@ -16,72 +17,97 @@ import {
   MessageList,
   MessageInput,
   ChannelList,
+  Window, 
 } from "stream-chat-react";
 
 const STREAM_API_KEY = import.meta.env.VITE_STREAM_API_KEY;
+const STREAM_USER_ID_ALICE = import.meta.env.VITE_STREAM_USER_ID_ALICE;
+const STREAM_USER_TOKEN_ALICE = import.meta.env.VITE_STREAM_USER_TOKEN_ALICE;
+const STREAM_USER_ID_BOB = import.meta.env.VITE_STREAM_USER_ID_BOB;
+const STREAM_USER_TOKEN_BOB = import.meta.env.VITE_STREAM_USER_TOKEN_BOB;
+
 
 export default function App() {
-  const [client, setClient] = useState(null);
+  const { user, isLoaded } = useUser();
+  const [chatClient, setChatClient] = useState(null);
 
   useEffect(() => {
-    async function init() {
-      const user = {
-        id: "jlahey",
-        name: "Jim Lahey",
-        image: "https://i.imgur.com/fR9Jz14.png",
-      };
+    if (!isLoaded || !user) return;
 
-      const chatClient = StreamChat.getInstance(STREAM_API_KEY);
-      await chatClient.connectUser(user, chatClient.devToken(user.id));
+    const client = StreamChat.getInstance(STREAM_API_KEY);
 
-      const channel = chatClient.channel("messaging", "travel", {
-        name: "Awesome channel about traveling",
-      });
-      await channel.watch();
+    const isAlice = user.primaryEmailAddress?.emailAddress === "alice@example.com";
+    const streamUserId = isAlice ? STREAM_USER_ID_ALICE : STREAM_USER_ID_BOB;
+    const streamToken = isAlice ? STREAM_USER_TOKEN_ALICE : STREAM_USER_TOKEN_BOB;
 
-      setClient(chatClient);
+    if (client.userID !== streamUserId) {
+        client.connectUser(
+            { id: streamUserId, name: user.fullName || streamUserId, image: user.imageUrl },
+            streamToken
+        ).then(() => {
+            setChatClient(client);
+        });
     }
 
-    init();
 
-    return () => client?.disconnectUser();
-  }, []);
+    return () => {
+        client.disconnectUser().then(() => {
+            setChatClient(null);
+        });
+    };
+  }, [isLoaded, user]);
+  
+  const generalChannel = chatClient?.channel("messaging", "general", {
+    name: "General Chat",
+    members: [STREAM_USER_ID_ALICE, STREAM_USER_ID_BOB],
+  });
+
+
+  useEffect(() => {
+    if (generalChannel) generalChannel.watch();
+  }, [generalChannel])
+
+
+  if (!isLoaded) {
+    return <div className="loading-screen">🔄 Loading authentication...</div>;
+  }
 
   return (
-    <div>
-      <header style={{ padding: "10px", background: "#eee", display: "flex", justifyContent: "space-between" }}>
-        <h1>🚀 My Chat App</h1>
-        <SignedOut>
-          <SignInButton />
-          <SignUpButton />
-        </SignedOut>
-        <SignedIn>
-          <UserButton />
-        </SignedIn>
-      </header>
+    <>
+      <SignedOut>
+        <div className="signed-out-container">
+          <h2>🚀 Welcome to My Chat App</h2>
+          <p>Please sign in to start chatting</p>
+          <SignInButton mode="modal">
+            <button className="sign-in-button">Sign In / Sign Up</button>
+          </SignInButton>
+        </div>
+      </SignedOut>
 
-      <main>
-        <SignedOut>
-          <h2 style={{ padding: "20px" }}>Please sign in to use chat</h2>
-        </SignedOut>
-
-        <SignedIn>
-          {!client ? (
-            <h2 style={{ padding: "20px" }}>🔄 Connecting to chat...</h2>
-          ) : (
-            <Chat client={client} theme="messaging light">
-              <div style={{ display: "flex", height: "90vh" }}>
-                <ChannelList />
-                <Channel>
-                  <ChannelHeader />
-                  <MessageList />
-                  <MessageInput />
-                </Channel>
-              </div>
-            </Chat>
-          )}
-        </SignedIn>
-      </main>
-    </div>
+      <SignedIn>
+        <AppHeader />
+        {!chatClient || !generalChannel ? (
+            <div className="loading-screen">🔄 Connecting to chat...</div>
+        ) : (
+          <Chat client={chatClient} theme="messaging light">
+            <ChannelList sort={{ last_message_at: -1 }} />
+            <Channel channel={generalChannel}>
+              <Window>
+                <ChannelHeader />
+                <MessageList />
+                <MessageInput />
+              </Window>
+            </Channel>
+          </Chat>
+        )}
+      </SignedIn>
+    </>
   );
 }
+
+const AppHeader = () => (
+  <header className="app-header">
+    <h1>🚀 My Chat App</h1>
+    <UserButton afterSignOutUrl="/" />
+  </header>
+);
